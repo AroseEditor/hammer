@@ -2,6 +2,17 @@
   "name": "hammer-load",
   "version": "0.1.2",
   "description": "HTTP load generator with coordinated-omission-corrected latency",
+  "keywords": [
+    "load-testing",
+    "benchmark",
+    "http",
+    "latency",
+    "percentile",
+    "coordinated-omission",
+    "hdr-histogram",
+    "wrk",
+    "stress-test"
+  ],
   "bin": {
     "hammer": "bin/hammer.js"
   },
