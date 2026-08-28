@@ -1,6 +1,6 @@
 {
   "name": "hammer-load",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "HTTP load generator with coordinated-omission-corrected latency",
   "bin": {
     "hammer": "bin/hammer.js"

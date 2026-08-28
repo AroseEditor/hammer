@@ -81,7 +81,8 @@ add_library(hammer_core STATIC
   ${HAMMER_POLLER_SOURCE}
 )
 target_include_directories(hammer_core PUBLIC src)
-target_compile_definitions(hammer_core PUBLIC HAMMER_VERSION_STRING="${HAMMER_VERSION}")
+configure_file(src/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.h @ONLY)
+target_include_directories(hammer_core PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hammer_core PUBLIC hammer_build_opts)
 
 if(WIN32)

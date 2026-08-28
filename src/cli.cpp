@@ -1,5 +1,7 @@
 #include "cli.h"
 
+#include "version.h"
+
 #include <charconv>
 #include <fstream>
 #include <sstream>
