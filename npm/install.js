@@ -9,7 +9,6 @@ const VERSION = "v" + require("./package.json").version;
 
 const TARGETS = {
   "linux-x64": "hammer-linux-x86_64",
-  "darwin-x64": "hammer-macos-x86_64",
   "darwin-arm64": "hammer-macos-arm64",
   "win32-x64": "hammer-windows-x86_64.exe",
 };

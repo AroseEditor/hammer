@@ -3,9 +3,11 @@
 #include "net_compat.h"
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <shared_mutex>
-#include <chrono>
 #include <string>
 #include <thread>
 #include <vector>
@@ -49,22 +51,33 @@ public:
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     address.sin_port = 0;
     ::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-    ::listen(listener_, 128);
-    net::set_nonblocking(listener_);
+    ::listen(listener_, 256);
 
     sockaddr_in bound{};
     socklen_t length = sizeof(bound);
     ::getsockname(listener_, reinterpret_cast<sockaddr*>(&bound), &length);
     port_ = ntohs(bound.sin_port);
 
-    workers_.reserve(kPoolSize);
-    for (size_t i = 0; i < kPoolSize; ++i) workers_.emplace_back([this] { serve(); });
+    handlers_.reserve(kHandlerCount);
+    for (size_t i = 0; i < kHandlerCount; ++i) handlers_.emplace_back([this] { handle_loop(); });
+    acceptor_ = std::thread([this] { accept_loop(); });
   }
 
   ~MockServer() {
     running_ = false;
-    for (std::thread& worker : workers_) {
-      if (worker.joinable()) worker.join();
+
+    // exactly one thread ever blocks in accept, so a single wake-up cannot be stolen
+    wake_accept();
+    if (acceptor_.joinable()) acceptor_.join();
+
+    queue_ready_.notify_all();
+    for (std::thread& handler : handlers_) {
+      if (handler.joinable()) handler.join();
+    }
+
+    while (!queue_.empty()) {
+      net::close_socket(queue_.front());
+      queue_.pop_front();
     }
     if (net::valid(listener_)) {
       net::close_socket(listener_);
@@ -82,22 +95,45 @@ public:
   uint64_t requests_served() const { return served_.load(); }
 
 private:
-  // a fixed pool rather than a thread per connection: hammer reconnects tens of thousands
-  // of times a second against a server it cannot parse, and spawning a thread for each one
-  // exhausts the per-process thread limit on macos long before linux notices
-  void serve() {
+  void wake_accept() {
+    const net::socket_t waker = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (!net::valid(waker)) return;
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = htons(port_);
+    ::connect(waker, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+    net::close_socket(waker);
+  }
+
+  void accept_loop() {
     while (running_) {
       const net::socket_t client = ::accept(listener_, nullptr, nullptr);
-      if (!net::valid(client)) {
-        // a non-blocking listener means shutdown never has to race a blocked accept
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        continue;
-      }
+      if (!net::valid(client)) break;
       if (!running_) {
         net::close_socket(client);
         break;
       }
-      net::set_blocking(client);
+      {
+        std::lock_guard<std::mutex> guard{queue_mutex_};
+        queue_.push_back(client);
+      }
+      queue_ready_.notify_one();
+    }
+    running_ = false;
+    queue_ready_.notify_all();
+  }
+
+  void handle_loop() {
+    while (true) {
+      net::socket_t client = net::kInvalidSocket;
+      {
+        std::unique_lock<std::mutex> guard{queue_mutex_};
+        queue_ready_.wait(guard, [this] { return !queue_.empty() || !running_; });
+        if (queue_.empty()) return;
+        client = queue_.front();
+        queue_.pop_front();
+      }
       handle(client);
       net::close_socket(client);
     }
@@ -105,6 +141,7 @@ private:
 
   void handle(net::socket_t client) {
     net::set_nodelay(client);
+    net::set_blocking(client);
     net::set_recv_timeout(client, 1000);
 
     int served_here = 0;
@@ -159,6 +196,8 @@ private:
     }
   }
 
+  static constexpr size_t kHandlerCount = 40;
+
   ServerOptions options_;
   net::socket_t listener_ = net::kInvalidSocket;
   uint16_t port_ = 0;
@@ -166,8 +205,12 @@ private:
   std::atomic<uint64_t> served_{0};
   std::shared_mutex stall_gate_;
   std::atomic<bool> stalled_{false};
-  static constexpr size_t kPoolSize = 48;
-  std::vector<std::thread> workers_;
+
+  std::mutex queue_mutex_;
+  std::condition_variable queue_ready_;
+  std::deque<net::socket_t> queue_;
+  std::thread acceptor_;
+  std::vector<std::thread> handlers_;
 };
 
 }

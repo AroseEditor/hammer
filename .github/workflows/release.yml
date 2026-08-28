@@ -17,9 +17,6 @@ jobs:
           - os: ubuntu-22.04
             asset: hammer-linux-x86_64
             static: ON
-          - os: macos-13
-            asset: hammer-macos-x86_64
-            static: OFF
           - os: macos-latest
             asset: hammer-macos-arm64
             static: OFF
