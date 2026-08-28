@@ -411,8 +411,9 @@ TEST_CASE("a fast server leaves hammer with sub-millisecond scheduling lag") {
 
   INFO("scheduler lag mean " << result.stats.scheduler_lag.mean() << "ns p99 "
                              << result.stats.scheduler_lag.percentile(99) << "ns");
+  // only hammer's own lateness belongs here; how many requests waited on a busy connection
+  // measures the server's throughput, which on a shared ci runner is not ours to assert
   REQUIRE(result.stats.scheduler_lag.mean() < 1'000'000.0);
-  REQUIRE(result.stats.behind_schedule * 10 < result.stats.requests);
 }
 
 TEST_CASE("a silent server produces timeouts rather than idle connections") {
