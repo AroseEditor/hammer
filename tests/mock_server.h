@@ -56,13 +56,16 @@ public:
     ::getsockname(listener_, reinterpret_cast<sockaddr*>(&bound), &length);
     port_ = ntohs(bound.sin_port);
 
-    worker_ = std::thread([this] { serve(); });
+    workers_.reserve(kPoolSize);
+    for (size_t i = 0; i < kPoolSize; ++i) workers_.emplace_back([this] { serve(); });
   }
 
   ~MockServer() {
     running_ = false;
-    wake_accept();
-    if (worker_.joinable()) worker_.join();
+    for (size_t i = 0; i < workers_.size(); ++i) wake_accept();
+    for (std::thread& worker : workers_) {
+      if (worker.joinable()) worker.join();
+    }
     if (net::valid(listener_)) {
       net::close_socket(listener_);
       listener_ = net::kInvalidSocket;
@@ -90,6 +93,9 @@ private:
     net::close_socket(waker);
   }
 
+  // a fixed pool rather than a thread per connection: hammer reconnects tens of thousands
+  // of times a second against a server it cannot parse, and spawning a thread for each one
+  // exhausts the per-process thread limit on macos long before linux notices
   void serve() {
     while (running_) {
       const net::socket_t client = ::accept(listener_, nullptr, nullptr);
@@ -98,17 +104,9 @@ private:
         net::close_socket(client);
         break;
       }
-      // detached on purpose: a reconnect storm would otherwise pile up thousands of
-      // unreaped pthreads, which macos runs out of long before linux does
-      ++live_clients_;
-      std::thread{[this, client] {
-        handle(client);
-        net::close_socket(client);
-        --live_clients_;
-      }}.detach();
+      handle(client);
+      net::close_socket(client);
     }
-
-    while (live_clients_ > 0) std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
 
   void handle(net::socket_t client) {
@@ -174,8 +172,8 @@ private:
   std::atomic<uint64_t> served_{0};
   std::shared_mutex stall_gate_;
   std::atomic<bool> stalled_{false};
-  std::atomic<int> live_clients_{0};
-  std::thread worker_;
+  static constexpr size_t kPoolSize = 48;
+  std::vector<std::thread> workers_;
 };
 
 }
