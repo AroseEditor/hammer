@@ -98,6 +98,9 @@ private:
   void wake_accept() {
     const net::socket_t waker = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (!net::valid(waker)) return;
+    // a full backlog makes bsd drop the SYN silently, so a blocking connect here would
+    // wait out the whole tcp retry schedule with nobody left to drain the queue
+    net::set_nonblocking(waker);
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
