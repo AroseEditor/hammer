@@ -52,6 +52,7 @@ public:
     address.sin_port = 0;
     ::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof(address));
     ::listen(listener_, 256);
+    net::set_nonblocking(listener_);
 
     sockaddr_in bound{};
     socklen_t length = sizeof(bound);
@@ -65,9 +66,6 @@ public:
 
   ~MockServer() {
     running_ = false;
-
-    // exactly one thread ever blocks in accept, so a single wake-up cannot be stolen
-    wake_accept();
     if (acceptor_.joinable()) acceptor_.join();
 
     queue_ready_.notify_all();
@@ -95,24 +93,17 @@ public:
   uint64_t requests_served() const { return served_.load(); }
 
 private:
-  void wake_accept() {
-    const net::socket_t waker = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (!net::valid(waker)) return;
-    // a full backlog makes bsd drop the SYN silently, so a blocking connect here would
-    // wait out the whole tcp retry schedule with nobody left to drain the queue
-    net::set_nonblocking(waker);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    address.sin_port = htons(port_);
-    ::connect(waker, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-    net::close_socket(waker);
-  }
-
+  // polling the listener rather than blocking in accept: a blocking accept needs a wake-up
+  // connection to unstick it, and on bsd that connect stalls whenever the backlog is full
   void accept_loop() {
     while (running_) {
+      net::poll_fd waiting{};
+      waiting.fd = listener_;
+      waiting.events = net::kPollRead;
+      if (net::poll_wait(&waiting, 1, 50) <= 0) continue;
+
       const net::socket_t client = ::accept(listener_, nullptr, nullptr);
-      if (!net::valid(client)) break;
+      if (!net::valid(client)) continue;
       if (!running_) {
         net::close_socket(client);
         break;
