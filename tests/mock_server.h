@@ -49,7 +49,8 @@ public:
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     address.sin_port = 0;
     ::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-    ::listen(listener_, 64);
+    ::listen(listener_, 128);
+    net::set_nonblocking(listener_);
 
     sockaddr_in bound{};
     socklen_t length = sizeof(bound);
@@ -62,7 +63,6 @@ public:
 
   ~MockServer() {
     running_ = false;
-    for (size_t i = 0; i < workers_.size(); ++i) wake_accept();
     for (std::thread& worker : workers_) {
       if (worker.joinable()) worker.join();
     }
@@ -82,28 +82,22 @@ public:
   uint64_t requests_served() const { return served_.load(); }
 
 private:
-  void wake_accept() {
-    const net::socket_t waker = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (!net::valid(waker)) return;
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    address.sin_port = htons(port_);
-    ::connect(waker, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-    net::close_socket(waker);
-  }
-
   // a fixed pool rather than a thread per connection: hammer reconnects tens of thousands
   // of times a second against a server it cannot parse, and spawning a thread for each one
   // exhausts the per-process thread limit on macos long before linux notices
   void serve() {
     while (running_) {
       const net::socket_t client = ::accept(listener_, nullptr, nullptr);
-      if (!net::valid(client)) break;
+      if (!net::valid(client)) {
+        // a non-blocking listener means shutdown never has to race a blocked accept
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        continue;
+      }
       if (!running_) {
         net::close_socket(client);
         break;
       }
+      net::set_blocking(client);
       handle(client);
       net::close_socket(client);
     }

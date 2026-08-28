@@ -39,6 +39,11 @@ inline bool set_nonblocking(socket_t s) {
   return ioctlsocket(s, FIONBIO, &mode) == 0;
 }
 
+inline bool set_blocking(socket_t s) {
+  u_long mode = 0;
+  return ioctlsocket(s, FIONBIO, &mode) == 0;
+}
+
 inline int last_error() { return WSAGetLastError(); }
 
 inline bool would_block(int error) {
@@ -145,6 +150,13 @@ inline bool set_nonblocking(socket_t s) {
   const int flags = ::fcntl(s, F_GETFL, 0);
   if (flags < 0) return false;
   return ::fcntl(s, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+
+// bsd and macos hand accepted sockets the listener's O_NONBLOCK, linux does not
+inline bool set_blocking(socket_t s) {
+  const int flags = ::fcntl(s, F_GETFL, 0);
+  if (flags < 0) return false;
+  return ::fcntl(s, F_SETFL, flags & ~O_NONBLOCK) == 0;
 }
 
 inline int last_error() { return errno; }
