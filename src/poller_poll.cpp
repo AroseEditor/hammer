@@ -12,8 +12,8 @@ constexpr size_t kInitialCapacity = 1024;
 
 short mask_for(bool read, bool write) {
   short mask = 0;
-  if (read) mask |= POLLRDNORM;
-  if (write) mask |= POLLWRNORM;
+  if (read) mask |= net::kPollRead;
+  if (write) mask |= net::kPollWrite;
   return mask;
 }
 
@@ -80,8 +80,8 @@ std::span<const Event> Poller::wait(int timeout_ms) {
     if (source.revents == 0) continue;
     Event event;
     event.fd = source.fd;
-    event.readable = (source.revents & (POLLRDNORM | POLLHUP)) != 0;
-    event.writable = (source.revents & POLLWRNORM) != 0;
+    event.readable = (source.revents & (net::kPollRead | POLLHUP)) != 0;
+    event.writable = (source.revents & net::kPollWrite) != 0;
     event.error = (source.revents & (POLLERR | POLLNVAL)) != 0;
     events_.push_back(event);
   }

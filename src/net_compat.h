@@ -98,6 +98,9 @@ inline int socket_error(socket_t s) {
 
 using poll_fd = WSAPOLLFD;
 
+inline constexpr short kPollRead = POLLRDNORM;
+inline constexpr short kPollWrite = POLLWRNORM;
+
 inline int poll_wait(poll_fd* fds, size_t count, int timeout_ms) {
   return ::WSAPoll(fds, static_cast<ULONG>(count), timeout_ms);
 }
@@ -193,6 +196,10 @@ inline int socket_error(socket_t s) {
 }
 
 using poll_fd = struct pollfd;
+
+// POLLIN and POLLRDNORM are distinct bits, and macos reports readability as POLLIN only
+inline constexpr short kPollRead = POLLIN | POLLRDNORM;
+inline constexpr short kPollWrite = POLLOUT | POLLWRNORM;
 
 inline int poll_wait(poll_fd* fds, size_t count, int timeout_ms) {
   return ::poll(fds, static_cast<nfds_t>(count), timeout_ms);
