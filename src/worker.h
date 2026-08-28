@@ -26,7 +26,7 @@ public:
 
 private:
   void open_connection(size_t index);
-  void close_connection(size_t index);
+  void close_connection(size_t index, bool after_error = false);
   void begin_request(size_t index);
   void flush_write(size_t index);
   void on_writable(size_t index);

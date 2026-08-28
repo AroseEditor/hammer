@@ -11,6 +11,9 @@ constexpr int kMaxConsecutiveConnectFailures = 200;
 constexpr int kPollSliceMs = 20;
 // sleeping into a departure costs the host timer granularity, which is ~15ms on windows
 constexpr long long kSpinBelowMs = 2;
+// a broken server would otherwise get tens of thousands of connects a second, which
+// burns the ephemeral port range and tells you nothing
+constexpr auto kReconnectBackoff = std::chrono::milliseconds(5);
 
 uint64_t nanos_between(Worker::Clock::time_point from, Worker::Clock::time_point to) {
   const auto delta = std::chrono::duration_cast<std::chrono::nanoseconds>(to - from).count();
@@ -71,9 +74,10 @@ void Worker::open_connection(size_t index) {
   timers_.arm(index, conn.request_started);
 }
 
-void Worker::close_connection(size_t index) {
+void Worker::close_connection(size_t index, bool after_error) {
   timers_.disarm(index);
   Conn& conn = conns_[index];
+  conn.reopen_after = after_error ? Clock::now() + kReconnectBackoff : Clock::time_point{};
   if (net::valid(conn.fd)) {
     poller_.del(conn.fd);
     index_by_fd_.erase(conn.fd);
@@ -163,7 +167,7 @@ void Worker::flush_write(size_t index) {
       return;
     }
     if (!net::connection_reset(error) || conn.responses == 0) ++stats_.write_errors;
-    close_connection(index);
+    close_connection(index, true);
     return;
   }
 
@@ -178,7 +182,7 @@ void Worker::on_writable(size_t index) {
     const int error = net::socket_error(conn.fd);
     if (error != 0) {
       note_connect_failure();
-      close_connection(index);
+      close_connection(index, true);
       return;
     }
     consecutive_connect_failures_ = 0;
@@ -198,11 +202,10 @@ void Worker::on_readable(size_t index) {
   if (received < 0) {
     const int error = net::last_error();
     if (net::would_block(error) || net::interrupted(error)) return;
-    if (!net::connection_reset(error) || conn.received_this_exchange > 0 ||
-        conn.responses == 0) {
-      ++stats_.read_errors;
-    }
-    close_connection(index);
+    const bool benign = net::connection_reset(error) && conn.received_this_exchange == 0 &&
+                        conn.responses > 0;
+    if (!benign) ++stats_.read_errors;
+    close_connection(index, !benign);
     return;
   }
 
@@ -211,8 +214,9 @@ void Worker::on_readable(size_t index) {
       finish_response(index);
       return;
     }
-    if (conn.received_this_exchange > 0 || conn.responses == 0) ++stats_.read_errors;
-    close_connection(index);
+    const bool benign = conn.received_this_exchange == 0 && conn.responses > 0;
+    if (!benign) ++stats_.read_errors;
+    close_connection(index, !benign);
     return;
   }
 
@@ -227,7 +231,7 @@ void Worker::on_readable(size_t index) {
 
     if (parsed.error) {
       ++stats_.read_errors;
-      close_connection(index);
+      close_connection(index, true);
       return;
     }
     if (!parsed.message_complete) return;
@@ -262,7 +266,7 @@ void Worker::on_timeout(size_t index) {
   } else {
     ++stats_.timeouts;
   }
-  close_connection(index);
+  close_connection(index, true);
 }
 
 void Worker::run(Clock::time_point start, Clock::time_point deadline) {
@@ -310,8 +314,13 @@ void Worker::run(Clock::time_point start, Clock::time_point deadline) {
     timers_.expire(Clock::now(), [this](size_t index) { on_timeout(index); });
 
     opening_.swap(pending_open_);
+    const Clock::time_point reopen_now = Clock::now();
     for (size_t index : opening_) {
       if (!error_.empty()) break;
+      if (reopen_now < conns_[index].reopen_after) {
+        pending_open_.push_back(index);
+        continue;
+      }
       open_connection(index);
     }
     opening_.clear();

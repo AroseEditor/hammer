@@ -35,6 +35,7 @@ struct Conn {
   uint64_t received_this_exchange = 0;
   std::chrono::steady_clock::time_point request_started{};
   std::chrono::steady_clock::time_point intended_departure{};
+  std::chrono::steady_clock::time_point reopen_after{};
   bool claimed_late = false;
   ResponseParser parser;
 };
