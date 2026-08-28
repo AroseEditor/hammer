@@ -98,21 +98,17 @@ private:
         net::close_socket(client);
         break;
       }
-      std::lock_guard<std::mutex> guard{clients_mutex_};
-      clients_.emplace_back([this, client] {
+      // detached on purpose: a reconnect storm would otherwise pile up thousands of
+      // unreaped pthreads, which macos runs out of long before linux does
+      ++live_clients_;
+      std::thread{[this, client] {
         handle(client);
         net::close_socket(client);
-      });
+        --live_clients_;
+      }}.detach();
     }
 
-    std::vector<std::thread> clients;
-    {
-      std::lock_guard<std::mutex> guard{clients_mutex_};
-      clients.swap(clients_);
-    }
-    for (std::thread& client : clients) {
-      if (client.joinable()) client.join();
-    }
+    while (live_clients_ > 0) std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
 
   void handle(net::socket_t client) {
@@ -178,8 +174,7 @@ private:
   std::atomic<uint64_t> served_{0};
   std::shared_mutex stall_gate_;
   std::atomic<bool> stalled_{false};
-  std::mutex clients_mutex_;
-  std::vector<std::thread> clients_;
+  std::atomic<int> live_clients_{0};
   std::thread worker_;
 };
 

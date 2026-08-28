@@ -126,7 +126,7 @@ target_include_directories(hammer_tests PRIVATE tests)
 find_package(Threads REQUIRED)
 target_link_libraries(hammer_core PUBLIC Threads::Threads)
 
-catch_discover_tests(hammer_tests)
+catch_discover_tests(hammer_tests PROPERTIES TIMEOUT 120)
 
 find_package(Python3 COMPONENTS Interpreter)
 
