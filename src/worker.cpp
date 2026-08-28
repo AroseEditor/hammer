@@ -287,7 +287,7 @@ void Worker::run(Clock::time_point start, Clock::time_point deadline) {
     const auto remaining =
         std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
     const int timeout_ms =
-        static_cast<int>(std::clamp<long long>(std::min(remaining, slice), 0, kPollSliceMs));
+        static_cast<int>(std::clamp<long long>(std::min<long long>(remaining, slice), 0, kPollSliceMs));
 
     for (const Event& event : poller_.wait(timeout_ms)) {
       const auto slot = index_by_fd_.find(event.fd);

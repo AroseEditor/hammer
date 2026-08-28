@@ -1,0 +1,79 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            asset: hammer-linux-x86_64
+            static: ON
+          - os: macos-13
+            asset: hammer-macos-x86_64
+            static: OFF
+          - os: macos-latest
+            asset: hammer-macos-arm64
+            static: OFF
+          - os: windows-latest
+            asset: hammer-windows-x86_64.exe
+            static: OFF
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DHAMMER_VERSION=${{ github.ref_name }}
+          -DHAMMER_STATIC_RUNTIME=${{ matrix.static }}
+
+      - name: build
+        run: cmake --build build --config Release -j
+
+      - name: test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: stage binary
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ -f build/Release/hammer.exe ]; then
+            cp build/Release/hammer.exe "dist/${{ matrix.asset }}"
+          else
+            cp build/hammer "dist/${{ matrix.asset }}"
+            strip "dist/${{ matrix.asset }}" || true
+          fi
+          cd dist
+          if command -v sha256sum > /dev/null; then
+            sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+          else
+            shasum -a 256 "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: artifacts/*

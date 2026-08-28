@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
 
   const hammer::Config& effective = parsed.config;
 
-  hammer::print_banner(effective);
+  if (!effective.json) hammer::print_banner(effective);
   std::fputs("  (open-loop scheduling is not wired up yet; running closed loop)\n", stderr);
 
   const hammer::RunResult result = hammer::run_event_loop(effective);
@@ -45,6 +45,10 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  hammer::print_report(effective, result.stats, result.elapsed_seconds);
+  if (effective.json) {
+    hammer::print_json(effective, result.stats, result.elapsed_seconds);
+  } else {
+    hammer::print_report(effective, result.stats, result.elapsed_seconds);
+  }
   return 0;
 }

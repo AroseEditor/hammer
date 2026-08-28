@@ -96,6 +96,12 @@ inline int socket_error(socket_t s) {
   return value;
 }
 
+using poll_fd = WSAPOLLFD;
+
+inline int poll_wait(poll_fd* fds, size_t count, int timeout_ms) {
+  return ::WSAPoll(fds, static_cast<ULONG>(count), timeout_ms);
+}
+
 }
 
 #else
@@ -105,6 +111,7 @@ inline int socket_error(socket_t s) {
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -183,6 +190,12 @@ inline int socket_error(socket_t s) {
   socklen_t length = sizeof(value);
   if (::getsockopt(s, SOL_SOCKET, SO_ERROR, &value, &length) != 0) return last_error();
   return value;
+}
+
+using poll_fd = struct pollfd;
+
+inline int poll_wait(poll_fd* fds, size_t count, int timeout_ms) {
+  return ::poll(fds, static_cast<nfds_t>(count), timeout_ms);
 }
 
 }

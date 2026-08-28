@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -37,15 +38,17 @@ def start_server(mode, duration):
     return process, int(port_line)
 
 
-def run_hammer(binary, port, wall_clock_limit):
+def run_hammer(binary, port, wall_clock_limit, as_json=False):
     command = [
         binary,
         "-c", "4",
         "-t", "2",
         "-d", "2",
         "--timeout", "500",
-        "http://127.0.0.1:%d/" % port,
     ]
+    if as_json:
+        command.append("--json")
+    command.append("http://127.0.0.1:%d/" % port)
     started = time.monotonic()
     try:
         completed = subprocess.run(
@@ -103,6 +106,37 @@ def check_mode(binary, mode, failures):
     print("  %-14s ok  (%d requests, %.1fs)" % (mode, requests, elapsed), flush=True)
 
 
+def check_json(binary, failures):
+    server, port = start_server("tiny-chunks", duration=20.0)
+    try:
+        completed, _ = run_hammer(binary, port, wall_clock_limit=25.0, as_json=True)
+    finally:
+        server.kill()
+        server.wait()
+
+    if completed is None or completed.returncode != 0:
+        failures.append("json: hammer did not finish cleanly")
+        return
+
+    try:
+        report = json.loads(completed.stdout)
+    except ValueError as error:
+        failures.append(
+            "json: output is not valid json (%s)\n%s" % (error, completed.stdout))
+        return
+
+    for key in ("version", "config", "latency_ns", "throughput", "errors", "dispatch_lag_ns"):
+        if key not in report:
+            failures.append("json: report is missing %r" % key)
+            return
+
+    if report["throughput"]["requests"] <= 0:
+        failures.append("json: report claims no requests against a responding server")
+        return
+
+    print("  %-14s ok  (%d keys)" % ("--json", len(report)), flush=True)
+
+
 def main():
     if len(sys.argv) != 2:
         print("usage: hostile_suite.py <path to hammer binary>", file=sys.stderr)
@@ -114,6 +148,7 @@ def main():
     print("running hammer against %d hostile server modes" % len(ALL_MODES), flush=True)
     for mode in ALL_MODES:
         check_mode(binary, mode, failures)
+    check_json(binary, failures)
 
     if failures:
         print("\nfailures:", file=sys.stderr)

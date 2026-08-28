@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace hammer {
 
@@ -29,5 +30,9 @@ std::string format_bytes(double bytes);
 
 void print_banner(const Config& config);
 void print_report(const Config& config, const Stats& stats, double elapsed_seconds);
+
+void print_json(const Config& config, const Stats& stats, double elapsed_seconds);
+
+std::string json_escape(std::string_view text);
 
 }

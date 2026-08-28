@@ -12,8 +12,9 @@ set(HAMMER_SANITIZE "off" CACHE STRING "off | address | thread")
 include(CheckCXXSourceCompiles)
 
 function(hammer_probe_sanitizer flags out_var)
+  separate_arguments(_probe_flags NATIVE_COMMAND "${flags}")
   set(CMAKE_REQUIRED_FLAGS "${flags}")
-  set(CMAKE_REQUIRED_LINK_OPTIONS ${flags})
+  set(CMAKE_REQUIRED_LINK_OPTIONS ${_probe_flags})
   check_cxx_source_compiles("int main() { return 0; }" ${out_var})
   set(${out_var} "${${out_var}}" PARENT_SCOPE)
 endfunction()
@@ -62,10 +63,10 @@ endif()
 
 message(STATUS "hammer version ${HAMMER_VERSION}, sanitizer ${HAMMER_SANITIZER_ACTIVE}")
 
-if(WIN32)
-  set(HAMMER_POLLER_SOURCE src/poller_wsapoll.cpp)
-else()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(HAMMER_POLLER_SOURCE src/poller_epoll.cpp)
+else()
+  set(HAMMER_POLLER_SOURCE src/poller_poll.cpp)
 endif()
 
 add_library(hammer_core STATIC
@@ -90,6 +91,12 @@ endif()
 add_executable(hammer src/main.cpp)
 target_link_libraries(hammer PRIVATE hammer_core)
 
+option(HAMMER_STATIC_RUNTIME "link libstdc++ and libgcc statically for portable releases" OFF)
+
+if(HAMMER_STATIC_RUNTIME AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_link_options(hammer PRIVATE -static-libstdc++ -static-libgcc)
+endif()
+
 include(CTest)
 enable_testing()
 
@@ -111,6 +118,7 @@ add_executable(hammer_tests
   tests/test_integration.cpp
   tests/test_alloc.cpp
   tests/test_timer_wheel.cpp
+  tests/test_json.cpp
 )
 target_link_libraries(hammer_tests PRIVATE hammer_core Catch2::Catch2WithMain)
 target_include_directories(hammer_tests PRIVATE tests)

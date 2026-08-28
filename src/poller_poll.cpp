@@ -10,8 +10,8 @@ namespace {
 
 constexpr size_t kInitialCapacity = 1024;
 
-SHORT mask_for(bool read, bool write) {
-  SHORT mask = 0;
+short mask_for(bool read, bool write) {
+  short mask = 0;
   if (read) mask |= POLLRDNORM;
   if (write) mask |= POLLWRNORM;
   return mask;
@@ -20,7 +20,7 @@ SHORT mask_for(bool read, bool write) {
 }
 
 struct Poller::Impl {
-  std::vector<WSAPOLLFD> fds;
+  std::vector<net::poll_fd> fds;
   std::unordered_map<net::socket_t, size_t> slots;
 };
 
@@ -36,7 +36,7 @@ void Poller::add(net::socket_t fd, bool read, bool write) {
     mod(fd, read, write);
     return;
   }
-  WSAPOLLFD entry{};
+  net::poll_fd entry{};
   entry.fd = fd;
   entry.events = mask_for(read, write);
   entry.revents = 0;
@@ -73,10 +73,10 @@ std::span<const Event> Poller::wait(int timeout_ms) {
     return {};
   }
 
-  const int count = ::WSAPoll(impl_->fds.data(), static_cast<ULONG>(impl_->fds.size()), timeout_ms);
+  const int count = net::poll_wait(impl_->fds.data(), impl_->fds.size(), timeout_ms);
   if (count <= 0) return {};
 
-  for (const WSAPOLLFD& source : impl_->fds) {
+  for (const net::poll_fd& source : impl_->fds) {
     if (source.revents == 0) continue;
     Event event;
     event.fd = source.fd;

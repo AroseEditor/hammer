@@ -5,7 +5,7 @@ on:
   pull_request:
 
 jobs:
-  linux:
+  linux-sanitizers:
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -15,7 +15,24 @@ jobs:
       - uses: actions/checkout@v4
       - name: configure
         run: cmake --preset ${{ matrix.preset }}
+      - name: confirm the sanitizer actually linked
+        run: grep -q "HAMMER_HAS_${{ matrix.preset == 'asan' && 'ASAN' || 'TSAN' }}:INTERNAL=1" build/${{ matrix.preset }}/CMakeCache.txt
       - name: build
         run: cmake --build --preset ${{ matrix.preset }} -j
       - name: test
         run: ctest --preset ${{ matrix.preset }}
+
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: build
+        run: cmake --build build --config Release -j
+      - name: test
+        run: ctest --test-dir build -C Release --output-on-failure

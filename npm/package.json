@@ -1,0 +1,24 @@
+{
+  "name": "hammer-load",
+  "version": "0.1.0",
+  "description": "HTTP load generator with coordinated-omission-corrected latency",
+  "bin": {
+    "hammer": "bin/hammer.js"
+  },
+  "scripts": {
+    "postinstall": "node install.js"
+  },
+  "files": [
+    "bin/hammer.js",
+    "install.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AroseEditor/hammer.git"
+  }
+}

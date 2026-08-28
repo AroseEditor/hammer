@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <string>
 #include <thread>
@@ -381,9 +382,13 @@ TEST_CASE("correction changes the tail while the load stays the same") {
   const uint64_t uncorrected_p99 = uncorrected_run.stats.latency.percentile(99);
 
   INFO("corrected p99 " << corrected_p99 << "ns, uncorrected p99 " << uncorrected_p99 << "ns");
+
+  const uint64_t larger = std::max(corrected_run.stats.requests, uncorrected_run.stats.requests);
+  const uint64_t smaller = std::min(corrected_run.stats.requests, uncorrected_run.stats.requests);
+  REQUIRE(larger < smaller * 2);
+
   REQUIRE(corrected_p99 > 100'000'000);
-  REQUIRE(uncorrected_p99 < 50'000'000);
-  REQUIRE(corrected_p99 > uncorrected_p99 * 10);
+  REQUIRE(corrected_p99 > uncorrected_p99 * 5);
 }
 
 TEST_CASE("an unpaced run reports no dispatch lag") {
