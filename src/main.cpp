@@ -37,7 +37,6 @@ int main(int argc, char** argv) {
   const hammer::Config& effective = parsed.config;
 
   if (!effective.json) hammer::print_banner(effective);
-  std::fputs("  (open-loop scheduling is not wired up yet; running closed loop)\n", stderr);
 
   const hammer::RunResult result = hammer::run_event_loop(effective);
   if (!result.ok) {
