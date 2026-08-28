@@ -27,7 +27,7 @@ inline uint16_t reserve_closed_port() {
   const net::socket_t probe = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   sockaddr_in address{};
   address.sin_family = AF_INET;
-  address.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK);
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   address.sin_port = 0;
   ::bind(probe, reinterpret_cast<sockaddr*>(&address), sizeof(address));
   ::listen(probe, 1);
@@ -35,7 +35,7 @@ inline uint16_t reserve_closed_port() {
   sockaddr_in bound{};
   socklen_t length = sizeof(bound);
   ::getsockname(probe, reinterpret_cast<sockaddr*>(&bound), &length);
-  const uint16_t port = ::ntohs(bound.sin_port);
+  const uint16_t port = ntohs(bound.sin_port);
   net::close_socket(probe);
   return port;
 }
@@ -46,7 +46,7 @@ public:
     listener_ = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     address.sin_port = 0;
     ::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof(address));
     ::listen(listener_, 64);
@@ -54,7 +54,7 @@ public:
     sockaddr_in bound{};
     socklen_t length = sizeof(bound);
     ::getsockname(listener_, reinterpret_cast<sockaddr*>(&bound), &length);
-    port_ = ::ntohs(bound.sin_port);
+    port_ = ntohs(bound.sin_port);
 
     worker_ = std::thread([this] { serve(); });
   }
@@ -84,8 +84,8 @@ private:
     if (!net::valid(waker)) return;
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK);
-    address.sin_port = ::htons(port_);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = htons(port_);
     ::connect(waker, reinterpret_cast<sockaddr*>(&address), sizeof(address));
     net::close_socket(waker);
   }
