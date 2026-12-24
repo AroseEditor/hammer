@@ -1,3 +1,0 @@
-#pragma once
-
-#define HAMMER_VERSION_STRING "@HAMMER_VERSION@"
